@@ -56,12 +56,13 @@ class ASGIEventLoopWorker:
         """Start AsyncIO event loop in dedicated thread."""
 
         def run_loop():
-            # Install uvloop if requested
+            # Create the loop directly. uvloop.install() set a process-wide
+            # event loop policy: deprecated since Python 3.12 (uvloop) and
+            # 3.14 (asyncio), and gone in 3.16.
+            loop: asyncio.AbstractEventLoop | None = None
             if self.use_uvloop:
                 try:
                     import uvloop
-
-                    uvloop.install()
                 except ImportError:
                     import warnings
 
@@ -72,10 +73,12 @@ class ASGIEventLoopWorker:
                         RuntimeWarning,
                         stacklevel=2,
                     )
-
-            # Create event loop (uvloop or standard asyncio)
-            self.loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(self.loop)
+                else:
+                    loop = uvloop.new_event_loop()
+            if loop is None:
+                loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            self.loop = loop
 
             # Run event loop forever (non-blocking architecture)
             self.loop.run_forever()
